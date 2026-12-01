@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<!-- HEAD: meta, font, Tailwind, html2pdf, CSS A4 & print -->
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snema Buat Soal - Generator Soal Otomatis</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+<style>
+body{font-family:'Plus Jakarta Sans',system-ui,sans-serif;background:#F8FAFC;color:#1E293B}
+.in{width:100%;border:1px solid #cbd5e1;border-radius:.5rem;padding:.35rem .6rem;font-size:.85rem;background:#fff}
+.in:focus{outline:2px solid #2563EB33;border-color:#2563EB}
+.in.err{border-color:#dc2626;background:#fef2f2}
+.btn{border-radius:.5rem;padding:.4rem .75rem;font-size:.8rem;font-weight:600;border:1px solid #cbd5e1;background:#fff}
+.btn:hover{background:#f1f5f9}.btn.p{background:#2563EB;color:#fff;border-color:#2563EB}.btn.p:hover{background:#1d4ed8}
+.btn.g{background:#10B981;color:#fff;border-color:#10B981}.btn.r{color:#dc2626}
+.lbl{font-size:.72rem;font-weight:600;color:#475569;display:block;margin:.4rem 0 .15rem}
+.card{background:#fff;border:1px solid #e2e8f0;border-radius:.75rem;padding:1rem}
+.paper{background:#fff;width:100%;max-width:210mm;min-height:297mm;margin:0 auto;padding:18mm 16mm;font-family:'Times New Roman',serif;font-size:12pt;color:#000;box-shadow:0 2px 12px #0002}
+.paper table{border-collapse:collapse;width:100%;font-size:11pt}.paper td,.paper th{border:1px solid #000;padding:4px 6px;vertical-align:top}
+.paper th{background:#eee}.pb{page-break-after:always;border-bottom:2px dashed #94a3b8;margin:16px 0}
+.kop{text-align:center;border-bottom:3px double #000;padding-bottom:6px;margin-bottom:10px}
+.tab{padding:.4rem .8rem;font-size:.8rem;font-weight:600;border-radius:.5rem}.tab.on{background:#2563EB;color:#fff}
+#print{display:none}
+@media print{body>*:not(#print){display:none!important}#print{display:block}#print .pb{border:0}@page{size:A4;margin:15mm}}
+</style>
+</head>
+<body>
+<!-- HEADER -->
+<header class="sticky top-0 z-30 bg-white border-b border-slate-200 px-4 py-2 flex flex-wrap items-center gap-2">
+  <div class="font-bold text-blue-600 text-lg mr-auto">📘 Snema Buat Soal</div>
+  <span id="cloudStat" class="text-xs font-semibold px-2 py-1 rounded-full bg-amber-100 text-amber-700">Offline</span>
+  <button class="btn" onclick="openM('mSet')">⚙ Pengaturan API</button>
+  <button class="btn g" onclick="cloudSave()">☁ Simpan ke Cloud</button>
+  <button class="btn" onclick="openBank()">📂 Bank Soal</button>
+  <button class="btn" onclick="demo()">✨ Data Demo</button>
+  <button class="btn r" onclick="resetAll()">Reset</button>
+</header>
+
+<!-- MAIN: 5 kolom input, 7 kolom preview -->
+<main class="grid grid-cols-1 lg:grid-cols-12 gap-4 p-4">
+<section class="lg:col-span-5 space-y-4">
+  <div class="card"><h2 class="font-bold mb-1">1. Identitas & Kurikulum</h2>
+    <div class="grid grid-cols-2 gap-x-2" id="metaForm"></div></div>
+  <div class="card"><h2 class="font-bold mb-1">2. Konfigurasi Materi & Komposisi Soal</h2>
+    <label class="lbl">Capaian Pembelajaran / Tujuan Pembelajaran (TP)</label><textarea class="in" rows="2" id="m_cp" oninput="setMeta('cp',this.value)"></textarea>
+    <label class="lbl">Topik Materi *</label><input class="in" id="m_topik" oninput="setMeta('topik',this.value)"><div class="text-xs text-red-600 hidden" id="e_topik">Topik wajib diisi</div>
+    <label class="lbl">Tingkat Kesulitan</label>
+    <select class="in" id="m_level" onchange="setMeta('level',+this.value)"><option value="1">LOTS (C1-C2)</option><option value="2">MOTS (C3)</option><option value="3">HOTS (C4-C6)</option></select>
+    <div class="grid grid-cols-3 gap-2 mt-2" id="cntForm"></div>
+    <div class="text-xs text-red-600 hidden" id="e_cnt">Minimal 1 soal dari salah satu jenis.</div>
+    <button class="btn p w-full mt-3" onclick="generate()">⚡ Generate Soal Otomatis</button></div>
+  <div class="card"><div class="flex items-center justify-between mb-2"><h2 class="font-bold">3. Editor Butir Soal</h2>
+    <div class="flex gap-1"><button class="btn" onclick="shuffleAll()">🔀 Acak</button><span id="paketLbl" class="text-xs font-bold bg-blue-50 text-blue-700 px-2 py-1 rounded">Paket A</span></div></div>
+    <div class="text-sm mb-2">Total soal: <b id="totSoal">0</b> · Skor maks: <b id="totSkor">0</b></div>
+    <div id="editor" class="space-y-2"></div></div>
+</section>
+
+<section class="lg:col-span-7">
+  <div class="sticky top-14 z-20 bg-[#F8FAFC] pb-2">
+    <div class="flex flex-wrap gap-1 mb-2" id="tabs"></div>
+    <!-- Bagian 5: Action Bar -->
+    <div class="flex flex-wrap gap-2"><button class="btn" onclick="doPrint()">🖨 Print</button><button class="btn" onclick="exportDoc()">📄 Word (.doc)</button><button class="btn p" onclick="exportPdf()">⬇ PDF</button></div>
+  </div>
+  <div id="paper" class="paper"></div>
+</section>
+</main>
+
+<div id="print"></div>
+
+<!-- MODAL: Pengaturan GAS -->
+<div id="mSet" class="hidden fixed inset-0 z-40 bg-black/40 flex items-center justify-center p-4"><div class="card w-full max-w-lg">
+  <h3 class="font-bold mb-2">Pengaturan Koneksi Google Sheets</h3>
+  <label class="lbl">URL Web App (berakhiran /exec)</label><input id="gasUrl" class="in" placeholder="https://script.google.com/macros/s/.../exec">
+  <div id="e_url" class="text-xs text-red-600 hidden">URL harus diawali https://script.google.com/ dan diakhiri /exec</div>
+  <p class="text-xs text-slate-500 mt-2">Panduan: buka Spreadsheet → Ekstensi → Apps Script → tempel Code.gs → jalankan setupDatabase() → Deploy Web App (Execute as: Me, Access: Anyone) → salin URL.</p>
+  <div class="flex gap-2 justify-end mt-3"><button class="btn" onclick="testConn()">Tes Koneksi</button><button class="btn p" onclick="saveUrl()">Simpan</button><button class="btn" onclick="closeM('mSet')">Tutup</button></div></div></div>
+
+<!-- MODAL: Bank Soal Cloud -->
+<div id="mBank" class="hidden fixed inset-0 z-40 bg-black/40 flex items-center justify-center p-4"><div class="card w-full max-w-2xl max-h-[85vh] overflow-auto">
+  <div class="flex gap-2 mb-2"><h3 class="font-bold mr-auto">Bank Soal Cloud</h3><button class="btn" onclick="closeM('mBank')">Tutup</button></div>
+  <input class="in mb-2" placeholder="Cari mapel / topik / ID..." oninput="BANK_Q=this.value;renderBank()">
+  <div id="bankList" class="space-y-2"></div></div></div>
+
+<div id="spin" class="hidden fixed inset-0 z-50 bg-white/70 flex items-center justify-center"><div class="w-10 h-10 border-4 border-blue-600 border-t-transparent rounded-full animate-spin"></div></div>
+<div id="toasts" class="fixed bottom-4 right-4 z-50 space-y-2"></div>
+
+<script>
+/* ===== CONFIG & STATE ===== */
+const TN={pg:'Pilihan Ganda',pgk:'Pilihan Ganda Kompleks',jod:'Menjodohkan',bs:'Benar-Salah',us:'Uraian Singkat',es:'Essay'};
+const ORD=['pg','pgk','jod','bs','us','es'],ROM=['I','II','III','IV','V','VI'],L='ABCDE';
+const DEF_SCORE={pg:1,pgk:2,jod:2,bs:2,us:2,es:5};
+const KKO={1:['Menyebutkan','Mengidentifikasi','Menjelaskan'],2:['Menerapkan','Menghitung','Menggunakan'],3:['Menganalisis','Mengevaluasi','Merancang']};
+const BLOOM={1:'C1-C2',2:'C3',3:'C4-C6'},LVN={1:'Level 1 (Pengetahuan)',2:'Level 2 (Aplikasi)',3:'Level 3 (Penalaran)'};
+const META_F=[['sekolah','Satuan Pendidikan'],['mapel','Mata Pelajaran *'],['kelas','Kelas/Semester *'],['kurikulum','Kurikulum'],['waktu','Alokasi Waktu'],['tahun','Tahun Ajaran'],['penyusun','Nama Penyusun'],['nip','NIP']];
+const blank=()=>({id:'',paket:'A',meta:{sekolah:'',mapel:'',kelas:'',kurikulum:'Kurikulum Merdeka',waktu:'90 menit',tahun:'',penyusun:'',nip:'',cp:'',topik:'',level:1},counts:{pg:0,pgk:0,jod:0,bs:0,us:0,es:0},items:[]});
+let S=blank(),gasUrl=localStorage.getItem('edugen_gas')||'',TAB='A',BANK=[],BANK_Q='';
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const wib=()=>new Intl.DateTimeFormat('id-ID',{timeZone:'Asia/Jakarta',dateStyle:'long',timeStyle:'short'}).format(new Date());
+
+/* ===== UI HELPERS ===== */
+function toast(m,c='bg-slate-800'){const d=document.createElement('div');d.className=`${c} text-white text-sm px-4 py-2 rounded-lg shadow-lg`;d.textContent=m;$('#toasts').appendChild(d);setTimeout(()=>d.remove(),3000)}
+const busy=on=>$('#spin').classList.toggle('hidden',!on);
+const openM=id=>{$('#gasUrl').value=gasUrl;$('#'+id).classList.remove('hidden')},closeM=id=>$('#'+id).classList.add('hidden');
+
+/* ===== CLOUD API SERVICE ===== */
+const urlOk=u=>/^https:\/\/script\.google\.com\/.+\/exec$/.test(u);
+async function api(payload){
+  if(!urlOk(gasUrl)){openM('mSet');$('#e_url').classList.remove('hidden');throw new Error('URL Web App belum valid')}
+  busy(true);
+  try{
+    const r=payload.action==='save'||payload.action==='delete'
+      ?await fetch(gasUrl,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(payload)})
+      :await fetch(gasUrl+'?'+new URLSearchParams(payload));
+    const j=await r.json();if(!j.ok)throw new Error(j.message||'Gagal');return j;
+  }finally{busy(false)}
+}
+async function testConn(){const v=$('#gasUrl').value.trim();if(!urlOk(v)){$('#e_url').classList.remove('hidden');return}
+  gasUrl=v;try{await api({action:'ping'});setStat(true);toast('Koneksi API berhasil','bg-emerald-600')}catch(e){setStat(false);toast('Koneksi gagal: '+e.message,'bg-red-600')}}
+function saveUrl(){const v=$('#gasUrl').value.trim();if(!urlOk(v)){$('#e_url').classList.remove('hidden');return}
+  $('#e_url').classList.add('hidden');gasUrl=v;localStorage.setItem('edugen_gas',v);closeM('mSet');toast('URL tersimpan')}
+function setStat(ok){const e=$('#cloudStat');e.textContent=ok?'Terhubung':'Offline';e.className='text-xs font-semibold px-2 py-1 rounded-full '+(ok?'bg-emerald-100 text-emerald-700':'bg-amber-100 text-amber-700')}
+async function cloudSave(){if(!validate())return;try{const j=await api({action:'save',data:S});S.id=j.id;persist();setStat(true);toast('Tersimpan di Google Sheets: '+j.id,'bg-emerald-600')}catch(e){toast(e.message,'bg-red-600')}}
+async function openBank(){try{BANK=(await api({action:'readAll'})).data;setStat(true);$('#mBank').classList.remove('hidden');renderBank()}catch(e){toast(e.message,'bg-red-600')}}
+async function loadFromSheets(id){try{S=(await api({action:'readById',id})).data;syncAll();closeM('mBank');toast('Paket dimuat')}catch(e){toast(e.message,'bg-red-600')}}
+async function dupBank(id){try{const d=(await api({action:'readById',id})).data;d.id='';d.meta.topik+=' (salinan)';await api({action:'save',data:d});toast('Paket diduplikasi');openBank()}catch(e){toast(e.message,'bg-red-600')}}
+async function delBank(id){if(!confirm('Hapus paket '+id+' dari Google Sheets?'))return;try{await api({action:'delete',id});toast('Paket dihapus');openBank()}catch(e){toast(e.message,'bg-red-600')}}
+function renderBank(){const q=BANK_Q.toLowerCase();const r=BANK.filter(b=>[b.id,b.mapel,b.topik,b.sekolah].join(' ').toLowerCase().includes(q));
+  $('#bankList').innerHTML=r.map(b=>`<div class="border rounded-lg p-2 flex flex-wrap items-center gap-2"><div class="mr-auto text-sm"><b>${esc(b.mapel)}</b> · ${esc(b.topik)}<div class="text-xs text-slate-500">${esc(b.id)} · ${esc(b.kelas)} · ${esc(b.total)} soal · ${esc(b.ts)}</div></div>
+  <button class="btn p" onclick="loadFromSheets('${esc(b.id)}')">Muat</button><button class="btn" onclick="dupBank('${esc(b.id)}')">Duplikasi</button><button class="btn r" onclick="delBank('${esc(b.id)}')">Hapus</button></div>`).join('')||'<p class="text-sm text-slate-500">Belum ada paket soal.</p>'}
+
+/* ===== TEMPLATE GENERATOR SOAL ===== */
+const rnd=n=>Math.floor(Math.random()*n);
+function mk(type,i,t,lv){
+  const kk=KKO[lv][i%3],it={type,q:'',opts:[],key:null,score:DEF_SCORE[type],ind:`Peserta didik mampu ${kk.toLowerCase()} ${t}`,lv,alt:'',x:''};
+  if(type==='pg'){it.q=`Pernyataan yang paling tepat untuk ${kk.toLowerCase()} konsep ${t} (butir ${i+1}) adalah ...`;it.opts=['Pernyataan benar tentang '+t,'Pengecoh pertama','Pengecoh kedua','Pengecoh ketiga'];it.key=0;
+    const k=rnd(4);[it.opts[0],it.opts[k]]=[it.opts[k],it.opts[0]];it.key=k}
+  if(type==='pgk'){it.q=`Pilihlah SEMUA pernyataan yang benar tentang ${t}!`;it.opts=['Pernyataan benar 1','Pernyataan salah 1','Pernyataan benar 2','Pernyataan salah 2'];it.key=[0,2]}
+  if(type==='jod'){it.q=`Jodohkan istilah berikut dengan pengertian yang sesuai pada materi ${t}!`;it.opts=[1,2,3].map(n=>({l:`Istilah ${n}`,r:`Pengertian istilah ${n}`}));it.x='Pengertian pengecoh'}
+  if(type==='bs'){it.q=`Tentukan Benar atau Salah pernyataan tentang ${t} berikut!`;it.opts=[{t:'Pernyataan benar tentang '+t,v:true},{t:'Pernyataan salah tentang '+t,v:false},{t:'Pernyataan benar lainnya',v:true}]}
+  if(type==='us'){it.q=`Sebutkan istilah yang tepat untuk ${t} (butir ${i+1}): ........`;it.key='Jawaban singkat';it.alt='Variasi jawaban diterima'}
+  if(type==='es'){it.q=`Uraikan dan ${kk.toLowerCase()} ${t} dengan disertai alasan/contoh (butir ${i+1})!`;it.key='Poin 1: konsep inti (2) · Poin 2: penjelasan/alasan (2) · Poin 3: contoh/kesimpulan (1)'}
+  return it}
+function generate(){if(!validate())return;const t=S.meta.topik.trim();S.items=[];ORD.forEach(k=>{for(let i=0;i<S.counts[k];i++)S.items.push(mk(k,i,t,S.meta.level))});syncAll();toast('Generate berhasil','bg-emerald-600')}
+function demo(){S=blank();Object.assign(S.meta,{sekolah:'SMP Negeri 1 Contoh',mapel:'Ilmu Pengetahuan Alam',kelas:'VII / Ganjil',tahun:'2026/2027',penyusun:'Nama Guru, S.Pd.',nip:'19800101 200501 1 001',topik:'Ekosistem',cp:'Peserta didik mampu menganalisis interaksi antar komponen ekosistem.',level:2});
+  S.counts={pg:3,pgk:2,jod:1,bs:2,us:2,es:1};generate();toast('Data demo dimuat')}
+
+/* ===== LOGIKA: SKOR, NOMOR, VALIDASI, SHUFFLE ===== */
+const total=()=>S.items.reduce((a,b)=>a+(+b.score||0),0);
+function complete(it){if(!it.q.trim()||!(it.score>0))return false;
+  if(it.type==='pg')return it.key!==null&&it.opts.every(o=>o.trim());
+  if(it.type==='pgk')return it.key.length>0;
+  if(it.type==='jod')return it.opts.every(p=>p.l.trim()&&p.r.trim());
+  if(it.type==='bs')return it.opts.every(o=>o.t.trim());
+  return String(it.key||'').trim()!==''}
+function validate(){let ok=true;const m=S.meta;
+  [['mapel','m_mapel'],['kelas','m_kelas'],['topik','m_topik']].forEach(([k,id])=>{const bad=!m[k].trim();$('#'+id).classList.toggle('err',bad);const e=$('#e_'+k);if(e)e.classList.toggle('hidden',!bad);if(bad)ok=false});
+  const sum=ORD.reduce((a,k)=>a+S.counts[k],0);$('#e_cnt').classList.toggle('hidden',sum>0);if(sum===0&&!S.items.length)ok=false;
+  if(!ok)toast('Lengkapi isian yang ditandai','bg-amber-500');return ok}
+function fy(a){for(let i=a.length-1;i>0;i--){const j=rnd(i+1);[a[i],a[j]]=[a[j],a[i]]}return a}
+function shuffleAll(){if(!S.items.length)return;
+  let out=[];ORD.forEach(k=>{let g=S.items.filter(x=>x.type===k);fy(g);g.forEach(it=>{
+    if(it.type==='pg'||it.type==='pgk'){const idx=it.opts.map((_,i)=>i);fy(idx);const keys=it.type==='pg'?[it.key]:it.key;
+      it.opts=idx.map(i=>it.opts[i]);const nk=keys.map(k=>idx.indexOf(k)).sort();it.key=it.type==='pg'?nk[0]:nk}});out=out.concat(g)});
+  S.items=out;S.paket=S.paket==='A'?'B':'A';syncAll();toast('Soal diacak: Paket '+S.paket)}
+const groups=()=>{let n=0;return ORD.map((k,gi)=>({k,rom:ROM[gi],items:S.items.filter(x=>x.type===k).map(it=>({it,no:++n}))})).filter(g=>g.items.length)};
+const jodDisp=it=>{const n=it.opts.length,d=it.opts.map((_,p)=>({r:it.opts[(p+1)%n].r,k:(p+1)%n}));if(it.x)d.push({r:it.x,k:-1});return d}; // pasangan k tampil di posisi (k-1+n)%n
+const jodKey=it=>{const d=jodDisp(it);return it.opts.map((_,k)=>`${k+1}-${L[d.findIndex(x=>x.k===k)]}`).join(', ')};
+function keyText(it){
+  if(it.type==='pg')return it.key===null?'-':L[it.key];
+  if(it.type==='pgk')return it.key.map(k=>L[k]).join(', ')||'-';
+  if(it.type==='jod')return jodKey(it);
+  if(it.type==='bs')return it.opts.map((o,i)=>`${i+1}.${o.v?'B':'S'}`).join(' ');
+  return esc(it.key)+(it.alt?` (diterima: ${esc(it.alt)})`:'')}
+
+/* ===== UI RENDERER: EDITOR ===== */
+function renderMeta(){$('#metaForm').innerHTML=META_F.map(([k,l])=>`<div><label class="lbl">${l}</label><input class="in" id="m_${k}" value="${esc(S.meta[k])}" oninput="setMeta('${k}',this.value)"></div>`).join('');
+  $('#m_cp').value=S.meta.cp;$('#m_topik').value=S.meta.topik;$('#m_level').value=S.meta.level;
+  $('#cntForm').innerHTML=ORD.map(k=>`<div><label class="lbl">${TN[k]}</label><input type="number" min="0" class="in" value="${S.counts[k]}" oninput="setCnt('${k}',this.value)"></div>`).join('')}
+function setMeta(k,v){S.meta[k]=v;upd()}
+function setCnt(k,v){S.counts[k]=Math.max(0,parseInt(v)||0)}
+const I=(i,expr,v,ph='')=>`<input class="in" value="${esc(v)}" placeholder="${ph}" oninput="S.items[${i}]${expr}=this.value;upd()">`;
+function renderEditor(){let no=0;
+  $('#editor').innerHTML=groups().map(g=>`<div class="text-xs font-bold text-blue-700 mt-2">${g.rom}. ${TN[g.k]}</div>`+g.items.map(({it,no})=>{const i=S.items.indexOf(it);let b='';
+    if(it.type==='pg')b=it.opts.map((o,j)=>`<div class="flex gap-1 items-center"><input type="radio" name="k${i}" ${it.key===j?'checked':''} onchange="S.items[${i}].key=${j};upd()"><b class="text-xs w-4">${L[j]}</b>${I(i,`.opts[${j}]`,o)}</div>`).join('');
+    if(it.type==='pgk')b=it.opts.map((o,j)=>`<div class="flex gap-1 items-center"><input type="checkbox" ${it.key.includes(j)?'checked':''} onchange="togK(${i},${j})"><b class="text-xs w-4">${L[j]}</b>${I(i,`.opts[${j}]`,o)}</div>`).join('');
+    if(it.type==='jod')b=it.opts.map((p,j)=>`<div class="grid grid-cols-2 gap-1">${I(i,`.opts[${j}].l`,p.l,'Premis')}${I(i,`.opts[${j}].r`,p.r,'Pasangan')}</div>`).join('')+`<label class="lbl">Pengecoh (opsional)</label>${I(i,'.x',it.x)}`;
+    if(it.type==='bs')b=it.opts.map((o,j)=>`<div class="flex gap-1">${I(i,`.opts[${j}].t`,o.t)}<select class="in !w-24" onchange="S.items[${i}].opts[${j}].v=this.value==='1';upd()"><option value="1" ${o.v?'selected':''}>Benar</option><option value="0" ${!o.v?'selected':''}>Salah</option></select></div>`).join('');
+    if(it.type==='us')b=`<label class="lbl">Kunci</label>${I(i,'.key',it.key)}<label class="lbl">Variasi jawaban diterima</label>${I(i,'.alt',it.alt)}`;
+    if(it.type==='es')b=`<label class="lbl">Rubrik / kata kunci</label><textarea class="in" rows="2" oninput="S.items[${i}].key=this.value;upd()">${esc(it.key)}</textarea>`;
+    return `<details class="border rounded-lg bg-slate-50"><summary class="cursor-pointer px-2 py-1.5 text-sm flex items-center gap-2"><b>${no}.</b><span class="truncate flex-1">${esc(it.q)||'(belum ada pertanyaan)'}</span><span id="bd${i}"></span></summary>
+    <div class="p-2 space-y-1"><label class="lbl">Pertanyaan</label><textarea class="in" rows="2" oninput="S.items[${i}].q=this.value;upd()">${esc(it.q)}</textarea>${b}
+    <label class="lbl">Indikator soal</label>${I(i,'.ind',it.ind)}
+    <div class="grid grid-cols-2 gap-2"><div><label class="lbl">Level kognitif</label><select class="in" onchange="S.items[${i}].lv=+this.value;upd()">${[1,2,3].map(n=>`<option value="${n}" ${it.lv===n?'selected':''}>${BLOOM[n]}</option>`).join('')}</select></div>
+    <div><label class="lbl">Bobot skor</label><input type="number" min="0" step="0.5" class="in" value="${it.score}" oninput="S.items[${i}].score=+this.value;upd()"></div></div>
+    <button class="btn r mt-1" onclick="S.items.splice(${i},1);syncAll()">Hapus butir</button></div></details>`}).join('')).join('')||'<p class="text-sm text-slate-500">Belum ada soal. Klik Generate atau Data Demo.</p>';
+  badges()}
+function togK(i,j){const k=S.items[i].key,p=k.indexOf(j);p<0?k.push(j):k.splice(p,1);k.sort();upd()}
+function badges(){S.items.forEach((it,i)=>{const e=$('#bd'+i);if(e){const ok=complete(it);e.innerHTML=`<span class="text-[10px] px-1.5 py-0.5 rounded-full ${ok?'bg-emerald-100 text-emerald-700':'bg-amber-100 text-amber-700'}">${ok?'Lengkap':'Perlu Dilengkapi'}</span>`}});
+  $('#totSoal').textContent=S.items.length;$('#totSkor').textContent=total();$('#paketLbl').textContent='Paket '+S.paket}
+
+/* ===== UI RENDERER: DOKUMEN ===== */
+const kop=(j)=>`<div class="kop"><b style="font-size:14pt">${esc(S.meta.sekolah||'NAMA SATUAN PENDIDIKAN').toUpperCase()}</b><br><b>${j}</b><br>Mata Pelajaran: ${esc(S.meta.mapel)} · Kelas/Semester: ${esc(S.meta.kelas)} · Tahun Ajaran: ${esc(S.meta.tahun)}<br>Waktu: ${esc(S.meta.waktu)} · Kurikulum: ${esc(S.meta.kurikulum)} · Paket ${S.paket}</div>`;
+const PET={pg:'Pilihlah satu jawaban yang paling benar dengan memberi tanda silang (X) pada huruf A, B, C, atau D!',pgk:'Pilihlah lebih dari satu jawaban yang benar dengan mencentang kotak yang tersedia!',jod:'Jodohkan pernyataan di kolom kiri dengan pasangan yang tepat di kolom kanan!',bs:'Tentukan apakah pernyataan berikut Benar (B) atau Salah (S)!',us:'Jawablah pertanyaan berikut dengan jawaban singkat dan tepat!',es:'Jawablah pertanyaan berikut dengan uraian yang jelas dan lengkap!'};
+function docSoal(){let h=kop('NASKAH SOAL');h+=`<p>Nama: ...................... &nbsp; Kelas: ........ &nbsp; No. Absen: ........</p>`;
+  groups().forEach(g=>{h+=`<p><b>${g.rom}. ${TN[g.k].toUpperCase()}</b><br><i>${PET[g.k]}</i></p>`;
+    g.items.forEach(({it,no})=>{h+=`<div style="margin:0 0 8px"><table style="border:0"><tr><td style="border:0;width:28px">${no}.</td><td style="border:0">${esc(it.q)}`;
+      if(it.type==='pg')h+=it.opts.map((o,j)=>`<br>${L[j]}. ${esc(o)}`).join('');
+      if(it.type==='pgk')h+=it.opts.map((o,j)=>`<br>☐ ${esc(o)}`).join('');
+      if(it.type==='jod'){const d=jodDisp(it);h+=`<table style="margin-top:4px"><tr><th>Premis</th><th>Respon</th></tr>${it.opts.map((p,k)=>`<tr><td>${k+1}. ${esc(p.l)}</td><td>${L[k]}. ${esc(d[k].r)}</td></tr>`).join('')}${d.slice(it.opts.length).map((x,k)=>`<tr><td></td><td>${L[it.opts.length+k]}. ${esc(x.r)}</td></tr>`).join('')}</table>`}
+      if(it.type==='bs')h+=`<table style="margin-top:4px"><tr><th>Pernyataan</th><th style="width:50px">B</th><th style="width:50px">S</th></tr>${it.opts.map(o=>`<tr><td>${esc(o.t)}</td><td></td><td></td></tr>`).join('')}</table>`;
+      h+=`</td></tr></table></div>`})});return h}
+function docKisi(){return kop('KISI-KISI SOAL')+`<p>Topik: ${esc(S.meta.topik)}</p><table><tr><th>No</th><th>CP/TP</th><th>Materi</th><th>Indikator Soal</th><th>Level Kognitif</th><th>Bentuk Soal</th><th>No. Soal</th></tr>${groups().flatMap(g=>g.items).map(({it,no},r)=>`<tr><td>${r+1}</td><td>${esc(S.meta.cp)}</td><td>${esc(S.meta.topik)}</td><td>${esc(it.ind)}</td><td>${LVN[it.lv]} (${BLOOM[it.lv]})</td><td>${TN[it.type]}</td><td>${no}</td></tr>`).join('')}</table>`}
+function docKartu(){return groups().flatMap(g=>g.items).map(({it,no},r)=>`<div style="${r?'margin-top:14px;':''}${r%2===1?'page-break-after:always;':''}"><b style="display:block;text-align:center">KARTU SOAL No. ${no}</b><table><tr><td style="width:30%">Satuan Pendidikan</td><td>${esc(S.meta.sekolah)}</td></tr><tr><td>Mata Pelajaran / Kelas</td><td>${esc(S.meta.mapel)} / ${esc(S.meta.kelas)}</td></tr><tr><td>Tujuan Pembelajaran (CP/TP)</td><td>${esc(S.meta.cp)}</td></tr><tr><td>Materi / Indikator</td><td>${esc(S.meta.topik)} / ${esc(it.ind)}</td></tr><tr><td>Level Kognitif / Bentuk</td><td>${BLOOM[it.lv]} / ${TN[it.type]}</td></tr><tr><td>Rumusan Soal</td><td>${esc(it.q)}${it.type==='pg'?it.opts.map((o,j)=>`<br>${L[j]}. ${esc(o)}`).join(''):''}</td></tr><tr><td>Kunci</td><td>${keyText(it)}</td></tr><tr><td>Skor</td><td>${it.score}</td></tr><tr><td>Tingkat Kesukaran</td><td>${['','Mudah','Sedang','Sukar'][it.lv]}</td></tr></table></div>`).join('')}
+function docKunci(){const gs=groups();return kop('KUNCI JAWABAN & PEDOMAN PENSKORAN')+`<table><tr><th>No</th><th>Bentuk</th><th>Kunci / Pedoman</th><th>Skor</th></tr>${gs.flatMap(g=>g.items).map(({it,no})=>`<tr><td>${no}</td><td>${TN[it.type]}</td><td>${keyText(it)}</td><td>${it.score}</td></tr>`).join('')}</table>
+  <p><b>Skor maksimal:</b> ${total()}</p><p><b>Rumus Nilai Akhir</b> = (Skor Perolehan / ${total()||'Total Skor Maksimal'}) × 100</p><p>Rincian: ${gs.map(g=>`${TN[g.k]} = ${g.items.reduce((a,x)=>a+(+x.it.score||0),0)}`).join(' + ')} = ${total()}</p>
+  <p style="margin-top:30px;text-align:right">${esc(S.meta.penyusun)}<br>NIP. ${esc(S.meta.nip)}<br><small>Dicetak: ${wib()} WIB</small></p>`}
+const DOCS={A:['Naskah Soal',docSoal],B:['Kisi-Kisi',docKisi],C:['Kartu Soal',docKartu],D:['Kunci & Penskoran',docKunci]};
+const allDocs=()=>Object.values(DOCS).map(d=>d[1]()).join('<div class="pb"></div>');
+function renderPreview(){$('#tabs').innerHTML=Object.entries(DOCS).map(([k,d])=>`<button class="tab ${TAB===k?'on':'bg-white border'}" onclick="TAB='${k}';renderPreview()">${k}. ${d[0]}</button>`).join('');
+  $('#paper').innerHTML=S.items.length?DOCS[TAB][1]():'<p style="text-align:center;color:#64748b">Pratinjau dokumen muncul di sini setelah soal dibuat.</p>'}
+
+/* ===== LOCALSTORAGE & EXPORT ===== */
+function persist(){try{localStorage.setItem('edugen_draft',JSON.stringify(S))}catch(e){}}
+function upd(){persist();renderPreview();badges()}
+function syncAll(){renderMeta();renderEditor();renderPreview();persist()}
+function resetAll(){if(!confirm('Reset seluruh data draf?'))return;S=blank();localStorage.removeItem('edugen_draft');syncAll();toast('Data direset')}
+function gate(){if(!S.items.length||!validate()){if(!S.items.length)toast('Belum ada soal','bg-amber-500');return false}return true}
+function doPrint(){if(!gate())return;$('#print').innerHTML=allDocs();toast('Mencetak...');setTimeout(()=>window.print(),100)}
+function exportDoc(){if(!gate())return;const h=`<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><style>body{font-family:'Times New Roman';font-size:12pt}table{border-collapse:collapse;width:100%}td,th{border:1px solid #000;padding:4px}.pb{page-break-after:always}.kop{text-align:center;border-bottom:3px double #000}</style></head><body>${allDocs()}</body></html>`;
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff',h],{type:'application/msword'}));a.download=`Paket-Soal-${(S.meta.mapel||'soal').replace(/\s+/g,'-')}.doc`;a.click();toast('Export Word dimulai')}
+function exportPdf(){if(!gate())return;const d=document.createElement('div');d.className='paper';d.style.cssText='box-shadow:none;padding:0;min-height:0';d.innerHTML=allDocs();toast('Export PDF dimulai');busy(true);
+  html2pdf().from(d).set({margin:12,filename:`Paket-Soal-${(S.meta.mapel||'soal').replace(/\s+/g,'-')}.pdf`,html2canvas:{scale:2},jsPDF:{unit:'mm',format:'a4'},pagebreak:{mode:['css','legacy']}}).save().then(()=>busy(false)).catch(()=>{busy(false);toast('PDF gagal','bg-red-600')})}
+
+/* ===== INIT ===== */
+(function init(){try{const d=JSON.parse(localStorage.getItem('edugen_draft')||'null');if(d&&d.meta)S=Object.assign(blank(),d)}catch(e){}syncAll();setStat(false)})();
+</script>
+</body>
+</html>
