@@ -263,7 +263,10 @@ function copyPrompt(){if(!gate())return;const t=buildPrompt();
   navigator.clipboard?navigator.clipboard.writeText(t).then(()=>toast('Prompt disalin. Tempel di Gemini bersama file Word.','bg-emerald-600')).catch(fb):fb()}
 
 /* ===== INIT ===== */
-(function init(){try{const d=JSON.parse(localStorage.getItem('edugen_draft')||'null');if(d&&d.meta)S=Object.assign(blank(),d)}catch(e){}syncAll();setStat(false)})();
+(function init(){try{const d=JSON.parse(localStorage.getItem('edugen_draft')||'null');if(d&&d.meta)S=Object.assign(blank(),d)}catch(e){}syncAll();setStat(false);autoPing()})();
+/* Cek koneksi otomatis saat halaman dibuka (tanpa spinner) */
+function autoPing(){if(!urlOk(gasUrl))return;
+  fetch(gasUrl+'?action=ping').then(r=>r.json()).then(j=>setStat(!!j.ok)).catch(()=>setStat(false))}
 </script>
 </body>
 </html>
