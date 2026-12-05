@@ -62,7 +62,7 @@ body{font-family:'Plus Jakarta Sans',system-ui,sans-serif;background:#F8FAFC;col
   <div class="sticky top-14 z-20 bg-[#F8FAFC] pb-2">
     <div class="flex flex-wrap gap-1 mb-2" id="tabs"></div>
     <!-- Bagian 5: Action Bar -->
-    <div class="flex flex-wrap gap-2"><button class="btn" onclick="doPrint()">🖨 Print</button><button class="btn" onclick="exportDoc()">📄 Word (.doc)</button><button class="btn p" onclick="exportPdf()">⬇ PDF</button></div>
+    <div class="flex flex-wrap gap-2"><button class="btn" onclick="doPrint()">🖨 Print</button><button class="btn" onclick="exportDoc()">📄 Word (.doc)</button><button class="btn p" onclick="exportPdf()">⬇ PDF</button><button class="btn g" onclick="copyPrompt()">📋 Salin Prompt Gemini</button></div>
   </div>
   <div id="paper" class="paper"></div>
 </section>
@@ -234,6 +234,33 @@ function exportDoc(){if(!gate())return;const h=`<html xmlns:o="urn:schemas-micro
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff',h],{type:'application/msword'}));a.download=`Paket-Soal-${(S.meta.mapel||'soal').replace(/\s+/g,'-')}.doc`;a.click();toast('Export Word dimulai')}
 function exportPdf(){if(!gate())return;const d=document.createElement('div');d.className='paper';d.style.cssText='box-shadow:none;padding:0;min-height:0';d.innerHTML=allDocs();toast('Export PDF dimulai');busy(true);
   html2pdf().from(d).set({margin:12,filename:`Paket-Soal-${(S.meta.mapel||'soal').replace(/\s+/g,'-')}.pdf`,html2canvas:{scale:2},jsPDF:{unit:'mm',format:'a4'},pagebreak:{mode:['css','legacy']}}).save().then(()=>busy(false)).catch(()=>{busy(false);toast('PDF gagal','bg-red-600')})}
+
+/* ===== PROMPT GEMINI ===== */
+function buildPrompt(){const m=S.meta;
+  const komp=ORD.filter(k=>S.items.some(x=>x.type===k)).map(k=>`- ${TN[k]}: ${S.items.filter(x=>x.type===k).length} soal (bobot ${S.items.find(x=>x.type===k).score} per soal)`).join('\n');
+  return `Saya melampirkan dokumen kerangka paket soal. Tugas Anda: tulis soal sungguhan untuk menggantikan semua teks kerangka.
+
+IDENTITAS
+- Satuan Pendidikan: ${m.sekolah||'-'}
+- Mata Pelajaran: ${m.mapel}
+- Kelas/Semester: ${m.kelas}
+- Kurikulum: ${m.kurikulum||'-'}
+- Topik Materi: ${m.topik}
+- Capaian/Tujuan Pembelajaran: ${m.cp||'-'}
+- Tingkat Kesulitan: ${['','LOTS (C1-C2)','MOTS (C3)','HOTS (C4-C6)'][m.level]}
+
+KOMPOSISI SOAL (total ${S.items.length} soal, skor maksimal ${total()})
+${komp}
+
+ATURAN
+1. Ganti semua teks kerangka (misalnya "Pernyataan benar tentang...", "Pengecoh pertama/kedua/ketiga", "Istilah 1", "Pengertian istilah 1", "Jawaban singkat", "Poin 1") dengan isi soal yang nyata dan sesuai topik.
+2. Pertahankan jumlah soal, bentuk soal, nomor urut, level kognitif, indikator, dan bobot skor sesuai dokumen.
+3. Pilihan ganda: 4 opsi (A-D) dengan satu jawaban benar dan pengecoh yang masuk akal. Pilihan ganda kompleks: jawaban benar lebih dari satu. Menjodohkan: sertakan satu pengecoh. Benar-Salah: tiap pernyataan jelas benar atau salah. Uraian singkat: kunci pasti. Essay: sertakan rubrik penskoran dan kata kunci.
+4. Bahasa soal menyesuaikan mata pelajaran dan jenjang kelas.
+5. Keluarkan hasil dalam empat bagian: Naskah Soal, Kisi-Kisi Soal, Kartu Soal, dan Kunci Jawaban & Pedoman Penskoran.`}
+function copyPrompt(){if(!gate())return;const t=buildPrompt();
+  const fb=()=>{const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();try{document.execCommand('copy');toast('Prompt disalin','bg-emerald-600')}catch(e){toast('Gagal menyalin','bg-red-600')}a.remove()};
+  navigator.clipboard?navigator.clipboard.writeText(t).then(()=>toast('Prompt disalin. Tempel di Gemini bersama file Word.','bg-emerald-600')).catch(fb):fb()}
 
 /* ===== INIT ===== */
 (function init(){try{const d=JSON.parse(localStorage.getItem('edugen_draft')||'null');if(d&&d.meta)S=Object.assign(blank(),d)}catch(e){}syncAll();setStat(false)})();
